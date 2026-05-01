@@ -55,3 +55,51 @@ async def test_health_reports_disconnected(client: TestClient) -> None:
     writer.connected = False
     resp = await client.get("/health")
     assert (await resp.json()) == {"ok": True, "connected": False}
+
+
+async def test_post_hook_pretooluse_bash(client: TestClient) -> None:
+    resp = await client.post(
+        "/event/hook",
+        json={
+            "hook_event_name": "PreToolUse",
+            "tool_name": "Bash",
+            "tool_input": {"command": "npm test"},
+            "session_id": "s1",
+        },
+    )
+    assert resp.status == 200
+    body = await resp.json()
+    assert body == {"ok": True, "code": 0x02}
+
+    writer: MockStatusWriter = client.app["_writer_for_tests"]
+    assert writer.writes == [b"\x02npm test"]
+
+
+async def test_post_hook_unknown_event_is_ignored(client: TestClient) -> None:
+    resp = await client.post(
+        "/event/hook", json={"hook_event_name": "PreCompact"}
+    )
+    assert resp.status == 200
+    body = await resp.json()
+    assert body == {"ok": True, "ignored": True}
+
+    writer: MockStatusWriter = client.app["_writer_for_tests"]
+    assert writer.writes == []
+
+
+async def test_post_hook_returns_503_when_disconnected(client: TestClient) -> None:
+    writer: MockStatusWriter = client.app["_writer_for_tests"]
+    writer.connected = False
+    resp = await client.post(
+        "/event/hook", json={"hook_event_name": "Notification", "message": "x"}
+    )
+    assert resp.status == 503
+
+
+async def test_post_hook_invalid_json_is_400(client: TestClient) -> None:
+    resp = await client.post(
+        "/event/hook",
+        data=b"not json",
+        headers={"Content-Type": "application/json"},
+    )
+    assert resp.status == 400
