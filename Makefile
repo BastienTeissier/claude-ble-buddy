@@ -10,7 +10,7 @@ check: fw-check bridge-check ## Run all checks Claude Code can do without hardwa
 fw-check: ## Firmware: static check + native unit tests + ESP32 build
 	cd firmware && uv run pio check --skip-packages --fail-on-defect=high || true
 	cd firmware && uv run pio test -e native
-	cd firmware && uv run pio run
+	cd firmware && uv run pio run -e esp32-1732s019
 
 bridge-check: ## Bridge: ruff + pyright + pytest (mock-BLE only)
 	cd bridge && uv run ruff check .
