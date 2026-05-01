@@ -1,6 +1,7 @@
 #include <TFT_eSPI.h>
 
 #include "ble.h"
+#include "logger.h"
 
 TFT_eSPI tft;
 
@@ -19,7 +20,7 @@ void setup() {
   tft.drawString("Hello World", 160, 85, 4);
 
   ble_init();
-  Serial.printf("[main] free heap after ble_init: %u bytes\n", ESP.getFreeHeap());
+  LOG_DBG("heap_free=%u", ESP.getFreeHeap());
 }
 
 void loop() {

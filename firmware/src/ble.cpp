@@ -2,6 +2,10 @@
 
 #include <NimBLEDevice.h>
 
+#include <string>
+
+#include "logger.h"
+
 namespace {
 
 NimBLEServer*         g_server      = nullptr;
@@ -9,20 +13,40 @@ NimBLECharacteristic* g_status_char = nullptr;
 NimBLECharacteristic* g_event_char  = nullptr;
 bool                  g_connected   = false;
 
+// Build a printable, single-line, double-quote-safe view of the message bytes.
+std::string sanitize_msg(const std::string& value) {
+  std::string out;
+  out.reserve(value.size());
+  for (size_t i = 1; i < value.size(); ++i) {
+    const char c = value[i];
+    if (c == '"' || c == '\\') {
+      out.push_back('\\');
+      out.push_back(c);
+    } else if (c >= 0x20 && c < 0x7F) {
+      out.push_back(c);
+    } else {
+      char esc[5];
+      snprintf(esc, sizeof(esc), "\\x%02X", static_cast<uint8_t>(c));
+      out.append(esc);
+    }
+  }
+  return out;
+}
+
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* server, ble_gap_conn_desc* desc) override {
     g_connected = true;
-    Serial.printf("[ble] connected handle=%u\n", desc->conn_handle);
+    LOG_BLE("evt=connected handle=%u", desc->conn_handle);
   }
 
   void onDisconnect(NimBLEServer* server) override {
     g_connected = false;
-    Serial.println("[ble] disconnected; restarting advertising");
+    LOG_BLE("evt=disconnected reason=restart_adv");
     NimBLEDevice::startAdvertising();
   }
 
   void onMTUChange(uint16_t mtu, ble_gap_conn_desc* desc) override {
-    Serial.printf("[ble] mtu=%u\n", mtu);
+    LOG_BLE("evt=mtu mtu=%u", mtu);
   }
 };
 
@@ -30,22 +54,12 @@ class StatusCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* characteristic) override {
     const std::string& value = characteristic->getValue();
     if (value.empty()) {
-      Serial.println("[status] empty write");
+      LOG_BLE("evt=status_write_empty");
       return;
     }
-
     const uint8_t state = static_cast<uint8_t>(value[0]);
-    Serial.printf("[status] state=0x%02X len=%u msg=\"", state, value.size() - 1);
-    for (size_t i = 1; i < value.size(); ++i) {
-      const char c = value[i];
-      // print printable ASCII as-is, otherwise escape
-      if (c >= 0x20 && c < 0x7F) {
-        Serial.write(c);
-      } else {
-        Serial.printf("\\x%02X", static_cast<uint8_t>(c));
-      }
-    }
-    Serial.println("\"");
+    const std::string msg = sanitize_msg(value);
+    LOG_EVT(state, msg.c_str());
   }
 };
 
@@ -80,7 +94,7 @@ void ble_init() {
   adv->setScanResponse(true);
   NimBLEDevice::startAdvertising();
 
-  Serial.printf("[ble] ready, advertising as %s\n", BLE_DEVICE_NAME);
+  LOG_BLE("evt=ready name=%s", BLE_DEVICE_NAME);
 }
 
 void ble_loop() {
