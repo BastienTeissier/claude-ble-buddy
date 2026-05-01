@@ -46,12 +46,22 @@ class BleakStatusWriter:
         self._client: BleakClient | None = None
         self._stopping: bool = False
         self._disconnected: asyncio.Event = asyncio.Event()
+        # Set when the link is fully usable (connected + services discovered +
+        # notifications subscribed). On macOS CoreBluetooth, the OS may report
+        # is_connected=True briefly while service discovery is still failing,
+        # so callers (write, await_connected) should gate on this rather than
+        # the raw connected flag.
+        self._session_ready: asyncio.Event = asyncio.Event()
         self._on_event: EventCallback | None = None
         self._on_connect: ConnectCallback | None = None
 
     @property
     def is_connected(self) -> bool:
-        return self._client is not None and self._client.is_connected
+        return (
+            self._client is not None
+            and self._client.is_connected
+            and self._session_ready.is_set()
+        )
 
     def set_event_callback(self, cb: EventCallback) -> None:
         """Called for every Event payload received from the Buddy."""
@@ -68,20 +78,20 @@ class BleakStatusWriter:
         await self._client.write_gatt_char(STATUS_CHAR_UUID, payload, response=False)
 
     async def await_connected(self, timeout: float = 12.0) -> None:
-        """Block until `is_connected` or `timeout` seconds elapse. Useful in
-        tests/scripts that launch `run_forever()` and need to send writes
-        once the link is up."""
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + timeout
-        while loop.time() < deadline:
-            if self.is_connected:
-                return
-            await asyncio.sleep(0.1)
-        raise TimeoutError(f"BleakStatusWriter not connected within {timeout}s")
+        """Block until the BLE session is fully ready (services + notify) or
+        `timeout` seconds elapse. Use in tests/scripts that launch
+        `run_forever()` and need to send writes once the link is up."""
+        try:
+            await asyncio.wait_for(self._session_ready.wait(), timeout=timeout)
+        except TimeoutError as e:
+            raise TimeoutError(
+                f"BleakStatusWriter session not ready within {timeout}s"
+            ) from e
 
     async def aclose(self) -> None:
         self._stopping = True
         self._disconnected.set()
+        self._session_ready.clear()
         if self._client is not None and self._client.is_connected:
             await self._client.disconnect()
         self._client = None
@@ -106,6 +116,7 @@ class BleakStatusWriter:
             except Exception as exc:
                 log.warning("session error: %r", exc)
             finally:
+                self._session_ready.clear()
                 if self._client is not None:
                     with contextlib.suppress(Exception):
                         await self._client.disconnect()
@@ -133,12 +144,19 @@ class BleakStatusWriter:
 
     async def _after_connect(self) -> None:
         assert self._client is not None
+        # macOS CoreBluetooth sometimes reports is_connected=True briefly even
+        # though service discovery failed mid-flight. Force a real services
+        # access here; if it raises, run_forever's catch will reconnect.
+        _ = self._client.services  # may raise BleakError; that's a real failure
         if self._on_event is not None:
             await self._client.start_notify(EVENT_CHAR_UUID, self._on_bleak_notify)
         if self._on_connect is not None:
             result = self._on_connect()
             if asyncio.iscoroutine(result):
                 await result
+        # Only now is the link fully usable for writes / external callers.
+        self._session_ready.set()
+
 
     def _on_bleak_disconnect(self, _client: BleakClient) -> None:
         self._disconnected.set()
