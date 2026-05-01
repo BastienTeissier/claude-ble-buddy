@@ -1,4 +1,4 @@
-PORT ?= /dev/cu.usbserial-10
+PORT ?= /dev/cu.usbserial-110
 PIO  := uv run pio
 ESP  := uv run esptool.py --port $(PORT)
 
