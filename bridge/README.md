@@ -51,6 +51,12 @@ set +a` before launching.
     count, `400` if `code` is missing/invalid, `503` if the link is down.
   - `GET /health` — returns `{ok: true, connected: bool}`.
 
+## Hooks
+
+Claude Code hook scripts live in `../hooks/`. v1 ships one hook
+(`Notification` → `STATE_ALERT`); see `../hooks/README.md` for the install
+recipe and an end-to-end test you can run without a Claude Code session.
+
 ## Run (always-on) — TODO v1.5
 
 Once the Bridge is stable, ship a launchd plist
