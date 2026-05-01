@@ -1,6 +1,7 @@
 #include <TFT_eSPI.h>
 
 #include "ble.h"
+#include "button.h"
 #include "logger.h"
 #include "state_machine.h"
 #include "tft_display.h"
@@ -24,11 +25,13 @@ void setup() {
 
   ble_bind(&g_sm, &g_display);
   ble_init();
+  button_init();
   LOG_DBG("heap_free=%u", ESP.getFreeHeap());
 }
 
 void loop() {
   ble_loop();
+  button_loop();
   g_display.tick(millis());
   delay(10);
 }
