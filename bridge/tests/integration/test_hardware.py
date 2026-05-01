@@ -13,6 +13,7 @@ matching `EVT state=0xNN` line appears on the ESP32 serial within 1 s.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import re
 import time
@@ -54,11 +55,15 @@ EVT_RE = re.compile(rb"EVT state=0x([0-9A-F]{2})")
 async def writer() -> AsyncIterator[BleakStatusWriter]:
     name = os.environ.get("BUDDY_DEVICE_NAME", "ClaudeBuddy")
     w = BleakStatusWriter(device_name=name, scan_timeout=10.0)
-    await w.connect()
+    supervisor = asyncio.create_task(w.run_forever(), name="ble-supervisor-test")
     try:
+        await w.await_connected(timeout=12.0)
         yield w
     finally:
         await w.aclose()
+        supervisor.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await supervisor
 
 
 @pytest.fixture

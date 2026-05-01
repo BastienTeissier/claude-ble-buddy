@@ -37,7 +37,21 @@ async def test_post_notification_missing_code_is_400(client: TestClient) -> None
     assert resp.status == 400
 
 
-async def test_health(client: TestClient) -> None:
+async def test_post_notification_returns_503_when_disconnected(client: TestClient) -> None:
+    writer: MockStatusWriter = client.app["_writer_for_tests"]
+    writer.connected = False
+    resp = await client.post("/event/notification", json={"code": 1})
+    assert resp.status == 503
+
+
+async def test_health_reports_connected(client: TestClient) -> None:
     resp = await client.get("/health")
     assert resp.status == 200
-    assert (await resp.json()) == {"ok": True}
+    assert (await resp.json()) == {"ok": True, "connected": True}
+
+
+async def test_health_reports_disconnected(client: TestClient) -> None:
+    writer: MockStatusWriter = client.app["_writer_for_tests"]
+    writer.connected = False
+    resp = await client.get("/health")
+    assert (await resp.json()) == {"ok": True, "connected": False}

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from aiohttp import web
 
+from .bleak_writer import NotConnected
 from .state import BridgeState
 
 
@@ -27,12 +28,17 @@ async def _handle_notification(request: web.Request) -> web.Response:
     if session_id is not None:
         session_id = str(session_id)
 
-    payload = await state.push(code, msg=msg, session_id=session_id)
+    try:
+        payload = await state.push(code, msg=msg, session_id=session_id)
+    except NotConnected:
+        return web.json_response({"error": "buddy disconnected"}, status=503)
     return web.json_response({"ok": True, "bytes": len(payload), "code": code})
 
 
-async def _handle_health(_: web.Request) -> web.Response:
-    return web.json_response({"ok": True})
+async def _handle_health(request: web.Request) -> web.Response:
+    state: BridgeState = request.app["state"]
+    connected = bool(getattr(state.writer, "is_connected", True))
+    return web.json_response({"ok": True, "connected": connected})
 
 
 def build_app(state: BridgeState) -> web.Application:
