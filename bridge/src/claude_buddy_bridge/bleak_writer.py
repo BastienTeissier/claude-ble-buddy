@@ -150,12 +150,15 @@ class BleakStatusWriter:
         _ = self._client.services  # may raise BleakError; that's a real failure
         if self._on_event is not None:
             await self._client.start_notify(EVENT_CHAR_UUID, self._on_bleak_notify)
+        # Mark the link usable BEFORE invoking on_connect, since the
+        # callback's whole purpose is to issue an initial write (e.g. the
+        # ADR-0001 IDLE push). If we set this after, that write trips the
+        # session_ready gate and raises NotConnected.
+        self._session_ready.set()
         if self._on_connect is not None:
             result = self._on_connect()
             if asyncio.iscoroutine(result):
                 await result
-        # Only now is the link fully usable for writes / external callers.
-        self._session_ready.set()
 
 
     def _on_bleak_disconnect(self, _client: BleakClient) -> None:
