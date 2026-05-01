@@ -29,5 +29,6 @@ void setup() {
 
 void loop() {
   ble_loop();
+  g_display.tick(millis());
   delay(10);
 }
