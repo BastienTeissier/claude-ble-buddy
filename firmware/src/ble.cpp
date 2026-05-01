@@ -5,6 +5,7 @@
 #include <string>
 
 #include "logger.h"
+#include "protocol.h"
 
 namespace {
 
@@ -13,12 +14,14 @@ NimBLECharacteristic* g_status_char = nullptr;
 NimBLECharacteristic* g_event_char  = nullptr;
 bool                  g_connected   = false;
 
-// Build a printable, single-line, double-quote-safe view of the message bytes.
-std::string sanitize_msg(const std::string& value) {
+buddy::StateMachine*  g_sm      = nullptr;
+buddy::IDisplay*      g_display = nullptr;
+
+// Build a printable, single-line, double-quote-safe view of a message.
+std::string sanitize_msg(const std::string& msg) {
   std::string out;
-  out.reserve(value.size());
-  for (size_t i = 1; i < value.size(); ++i) {
-    const char c = value[i];
+  out.reserve(msg.size());
+  for (char c : msg) {
     if (c == '"' || c == '\\') {
       out.push_back('\\');
       out.push_back(c);
@@ -53,13 +56,20 @@ class ServerCallbacks : public NimBLEServerCallbacks {
 class StatusCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* characteristic) override {
     const std::string& value = characteristic->getValue();
-    if (value.empty()) {
+    const auto payload = buddy::parse_status(
+        reinterpret_cast<const uint8_t*>(value.data()), value.size());
+    if (!payload.valid) {
       LOG_BLE("evt=status_write_empty");
       return;
     }
-    const uint8_t state = static_cast<uint8_t>(value[0]);
-    const std::string msg = sanitize_msg(value);
-    LOG_EVT(state, msg.c_str());
+    const std::string msg = sanitize_msg(payload.msg);
+    LOG_EVT(payload.code, msg.c_str());
+
+    if (g_sm != nullptr && g_sm->apply(payload) && g_display != nullptr) {
+      const auto intent = g_sm->intent();
+      g_display->setSprite(intent.sprite);
+      g_display->setMessage(intent.message);
+    }
   }
 };
 
@@ -67,6 +77,11 @@ ServerCallbacks  g_server_cbs;
 StatusCallbacks  g_status_cbs;
 
 }  // namespace
+
+void ble_bind(buddy::StateMachine* sm, buddy::IDisplay* display) {
+  g_sm      = sm;
+  g_display = display;
+}
 
 void ble_init() {
   NimBLEDevice::init(BLE_DEVICE_NAME);

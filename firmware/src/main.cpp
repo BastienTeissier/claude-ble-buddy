@@ -2,8 +2,14 @@
 
 #include "ble.h"
 #include "logger.h"
+#include "state_machine.h"
+#include "tft_display.h"
 
-TFT_eSPI tft;
+namespace {
+TFT_eSPI            g_tft;
+buddy::StateMachine g_sm;
+buddy::TftDisplay   g_display(g_tft);
+}  // namespace
 
 void setup() {
   Serial.begin(115200);
@@ -12,13 +18,11 @@ void setup() {
   pinMode(TFT_BL, OUTPUT);
   digitalWrite(TFT_BL, HIGH);
 
-  tft.init();
-  tft.setRotation(1);
-  tft.fillScreen(TFT_BLACK);
-  tft.setTextColor(TFT_WHITE, TFT_BLACK);
-  tft.setTextDatum(MC_DATUM);
-  tft.drawString("Hello World", 160, 85, 4);
+  g_tft.init();
+  g_tft.setRotation(1);
+  g_display.setSprite(buddy::Sprite::IDLE);
 
+  ble_bind(&g_sm, &g_display);
   ble_init();
   LOG_DBG("heap_free=%u", ESP.getFreeHeap());
 }

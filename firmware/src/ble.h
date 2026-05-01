@@ -2,6 +2,9 @@
 
 #include <Arduino.h>
 
+#include "display.h"
+#include "state_machine.h"
+
 // BLE GATT layout for the Claude Buddy.
 //
 // Service UUID:    4b5adf6f-73dd-4c7b-b76c-52cc07a20001
@@ -38,6 +41,10 @@ constexpr uint8_t EVENT_TAP_SINGLE = 0x01;
 constexpr uint8_t EVENT_TAP_LONG   = 0x02;  // reserved, not emitted in v1
 constexpr uint8_t EVENT_TAP_DOUBLE = 0x03;  // reserved, not emitted in v1
 // 0x10-0x1F reserved for Button B (second board button) — v2 only.
+
+// Bind the BLE layer to a state machine + display so status writes update
+// the on-screen render. Must be called before ble_init().
+void ble_bind(buddy::StateMachine* sm, buddy::IDisplay* display);
 
 void ble_init();
 void ble_loop();
