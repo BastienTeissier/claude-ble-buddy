@@ -31,4 +31,28 @@ const char* sprite_name(Sprite s) {
   return "UNKNOWN";
 }
 
+SpriteStyle sprite_style(Sprite s) {
+  switch (s) {
+    case Sprite::IDLE:
+      return {color565( 80, 140, 200),  0, Mouth::NEUTRAL, false};
+    case Sprite::THINKING:
+      return {color565(160, 100, 220), -2, Mouth::NEUTRAL, false};
+    case Sprite::WORKING_BASH:
+      return {color565( 50, 200,  80), -1, Mouth::NEUTRAL, false};
+    case Sprite::WORKING_EDIT:
+      return {color565(255, 140,  40), -1, Mouth::NEUTRAL, false};
+    case Sprite::WAITING:
+      return {color565(240, 220,  60), -3, Mouth::NEUTRAL, true};
+    case Sprite::HAPPY:
+      return {color565( 80, 255, 120), -1, Mouth::SMILE,   false};
+    case Sprite::WORRIED:
+      return {color565(180,  80,  60),  3, Mouth::FROWN,   false};
+    case Sprite::ALERT:
+      return {color565(255,  50,  50), -4, Mouth::FROWN,   true};
+    case Sprite::UNKNOWN:
+      return {color565(255,   0, 255),  0, Mouth::NEUTRAL, false};
+  }
+  return {color565(255, 0, 255), 0, Mouth::NEUTRAL, false};
+}
+
 }  // namespace buddy
