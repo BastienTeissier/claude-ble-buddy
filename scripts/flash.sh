@@ -23,4 +23,4 @@ fi
 
 echo "flash.sh: flashing via ${PORT}"
 cd firmware
-exec uv run pio run -t upload --upload-port "${PORT}"
+exec uv run pio run -e esp32-1732s019 -t upload --upload-port "${PORT}"
