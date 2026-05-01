@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Claude Code Notification hook → Bridge.
+"""Generic Claude Code hook → Bridge dispatcher.
 
-Reads the Hook event JSON from stdin, POSTs `STATE_ALERT` (0x07) plus the
-notification message to the Bridge. Stdlib-only so it works with the
-system Python (no uv/venv activation in the hook path). Errors are
-swallowed: a hook must never block Claude Code, so a downed Bridge
-results in a missed alert, never a stalled session.
+Reads the hook event JSON from stdin and POSTs it verbatim to the
+Bridge's `/event/hook` endpoint. The Bridge owns the hook→state mapping
+(ADR-0001), so a single script handles every hook surface — settings
+just needs an entry pointing at this file under each hook name.
+
+Stdlib-only so the hook fires under macOS's system `/usr/bin/python3`
+(no uv/venv activation in the hot path). Errors are swallowed: a hook
+must never block Claude Code, so a downed Bridge means a missed event,
+not a stalled session.
 """
 
 from __future__ import annotations
@@ -16,30 +20,22 @@ import sys
 import urllib.error
 import urllib.request
 
-STATE_ALERT = 0x07
-MAX_MSG_BYTES = 120  # keeps Status payload comfortably under BLE MTU
-
 
 def main() -> int:
+    raw = sys.stdin.read()
+    if not raw:
+        return 0
     try:
-        event = json.load(sys.stdin)
+        # Validate it's parseable JSON before forwarding so a malformed
+        # event never reaches the Bridge as a 400.
+        json.loads(raw)
     except json.JSONDecodeError:
-        return 0  # malformed input — never block Claude Code
-
-    msg = str(event.get("message", ""))
-    msg_bytes = msg.encode("utf-8")[:MAX_MSG_BYTES]
-    body = json.dumps(
-        {
-            "code": STATE_ALERT,
-            "msg": msg_bytes.decode("utf-8", errors="ignore"),
-            "session_id": event.get("session_id"),
-        }
-    ).encode("utf-8")
+        return 0
 
     port = os.environ.get("BRIDGE_PORT", "8765")
     req = urllib.request.Request(
-        f"http://127.0.0.1:{port}/event/notification",
-        data=body,
+        f"http://127.0.0.1:{port}/event/hook",
+        data=raw.encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )

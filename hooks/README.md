@@ -2,28 +2,54 @@
 
 Claude Code hook scripts that POST Hook events to the Bridge.
 
-v1 ships one hook end-to-end: `Notification` → Bridge → BLE → Buddy renders
-`STATE_ALERT` (0x07). The remaining hooks (PreToolUse, Stop, …) land in
-Step 6.
+The wiring is **one script for everything**: `dispatch.py` forwards the
+hook event JSON to the Bridge's `/event/hook` endpoint, and the Bridge
+owns the hook → state mapping (ADR-0001). Adding a new hook means
+adding an entry under that name in `settings.snippet.json` — no script
+changes.
 
 ## Files
 
 | File                    | Role                                                    |
 | ----------------------- | ------------------------------------------------------- |
-| `notification.py`       | reads Hook JSON on stdin, POSTs ALERT to the Bridge     |
-| `settings.snippet.json` | merge into `~/.claude/settings.json` to wire the hook   |
+| `dispatch.py`           | reads hook JSON on stdin, POSTs to `/event/hook`        |
+| `settings.snippet.json` | merge into `~/.claude/settings.json` to wire all hooks  |
 
 The script uses only the Python stdlib so the hook fires under macOS's
 system `/usr/bin/python3` — no `uv run`, no venv activation. Errors are
-swallowed (`timeout=0.5s`, `503` ignored): a hook must never block Claude
-Code, so a downed Bridge means a missed alert, not a stalled session.
+swallowed (`timeout=0.5s`, `503` ignored): a hook must never block
+Claude Code, so a downed Bridge means a missed event, not a stalled
+session.
+
+## Hook → state mapping (v1)
+
+Implemented in `bridge/src/claude_buddy_bridge/hooks.py`. Unknown hook
+events are intentionally **ignored** rather than defaulted, so adding a
+new Claude Code hook surface forces an explicit mapping decision.
+
+| Hook event         | Buddy state         | Message carried             |
+| ------------------ | ------------------- | --------------------------- |
+| `Notification`     | `STATE_ALERT`       | `event.message`             |
+| `PreToolUse` Bash  | `STATE_WORKING_BASH`| `tool_input.command`        |
+| `PreToolUse` Edit\*| `STATE_WORKING_EDIT`| `tool_input.file_path`      |
+| `PreToolUse` other | `STATE_THINKING`    | `tool_name`                 |
+| `PostToolUse`      | `STATE_THINKING`    | _empty_                     |
+| `UserPromptSubmit` | `STATE_THINKING`    | _empty_                     |
+| `Stop`             | `STATE_HAPPY`       | _empty_                     |
+| `SessionStart/End` | `STATE_IDLE`        | _empty_                     |
+
+\* `Edit`, `Write`, `MultiEdit`, `NotebookEdit`.
+
+Per ADR-0001 the Bridge also re-emits the prior activity when the
+on-board button tap arrives while the Buddy is in an alert pose
+(`WAITING` / `ALERT`).
 
 ## Install
 
-Merge `settings.snippet.json` into your Claude Code settings (project or
-user scope). The `$CLAUDE_PROJECT_DIR` placeholder lets the same snippet
-work from any clone — Claude Code expands it to the project root at
-runtime.
+Merge `settings.snippet.json` into your Claude Code settings (project
+or user scope). The `$CLAUDE_PROJECT_DIR` placeholder lets the same
+snippet work from any clone — Claude Code expands it to the project
+root at runtime.
 
 Project scope (this repo only):
 
@@ -32,34 +58,39 @@ mkdir -p .claude
 cp hooks/settings.snippet.json .claude/settings.local.json
 ```
 
-User scope (all projects, point at this clone):
-
-```bash
-# In ~/.claude/settings.json, add the contents of settings.snippet.json
-# under the top-level "hooks" key. Replace $CLAUDE_PROJECT_DIR with the
-# absolute path to this repo if you want this hook on every project.
-```
+User scope (all projects, point at this clone): add the contents of
+`settings.snippet.json` under the top-level `hooks` key in
+`~/.claude/settings.json`. Replace `$CLAUDE_PROJECT_DIR` with the
+absolute path to this repo if you want this hook firing on every
+project regardless of cwd.
 
 ## Test (no Claude Code session needed)
 
-With the Bridge running (`uv run claude-buddy-bridge` from `bridge/`) and
-the Buddy connected, fire the hook directly:
+With the Bridge running (`uv run claude-buddy-bridge` from `bridge/`)
+and the Buddy connected, fire a hook directly:
 
 ```bash
-echo '{"session_id":"hook-test","hook_event_name":"Notification","message":"needs your attention"}' \
-  | /usr/bin/python3 hooks/notification.py
+echo '{"session_id":"hook-test","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"npm test"}}' \
+  | /usr/bin/python3 hooks/dispatch.py
 ```
 
 Expected within 500 ms:
 
-- Bridge log: `push state=0x07 session=hook-test msg='needs your attention' bytes=…`
-- `make monitor` (serial): `EVT state=0x07 msg="needs your attention"`
-- `curl http://127.0.0.1:8765/health` → `{"ok": true, "connected": true}`
+- Bridge log: `push state=0x02 session=hook-test msg='npm test' bytes=…`
+- `make monitor` (serial): `EVT state=0x02 msg="npm test"`
 
-If the Bridge is offline, the script exits 0 without printing anything —
-that's intentional. Check `make monitor` and bridge logs to confirm.
+Then alert + clear:
+
+```bash
+echo '{"session_id":"hook-test","hook_event_name":"Notification","message":"needs you"}' \
+  | /usr/bin/python3 hooks/dispatch.py
+# Press the BOOT button on the Buddy -> serial should show EVT state=0x02 again.
+```
+
+If the Bridge is offline, the script exits 0 without printing anything
+— that's intentional. Check `make monitor` and bridge logs to confirm.
 
 ## Develop without firmware
 
-Run the Bridge with `--mock-ble` (or point hooks at `tools/fake_device.py`
-on `FAKE_DEVICE_PORT`) to iterate on hook logic with no board attached.
+Run the Bridge with `--mock-ble` to iterate on hook logic with no board
+attached.
