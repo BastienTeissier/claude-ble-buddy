@@ -19,6 +19,9 @@ from .mock_writer import MockStatusWriter
 from .state import STATE_IDLE, BridgeState
 from .status_writer import StatusWriter
 
+# Mirrors firmware/src/ble.h EVENT_TAP_SINGLE.
+EVENT_TAP_SINGLE = 0x01
+
 log = logging.getLogger(__name__)
 
 
@@ -28,13 +31,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--port", type=int, default=int(os.environ.get("BRIDGE_PORT", "8765")))
     p.add_argument("--device-name", default=os.environ.get("BUDDY_DEVICE_NAME", "ClaudeBuddy"))
     return p.parse_args(argv)
-
-
-def _on_event_payload(data: bytes) -> None:
-    """Default tap-event handler. v1 just logs; Step 6 will dispatch."""
-    if not data:
-        return
-    log.info("[tap] event=0x%02X", data[0])
 
 
 async def _serve(args: argparse.Namespace) -> None:
@@ -57,7 +53,21 @@ async def _serve(args: argparse.Namespace) -> None:
             except Exception as exc:
                 log.warning("on_connect IDLE push failed: %r", exc)
 
-        bleak.set_event_callback(_on_event_payload)
+        async def on_event(data: bytes) -> None:
+            if not data:
+                return
+            event = data[0]
+            log.info("[tap] event=0x%02X", event)
+            if event != EVENT_TAP_SINGLE:
+                return
+            # v1 is session-agnostic (ADR-0002); pass None and let
+            # clear_alert fall back across sessions if needed.
+            try:
+                await state.clear_alert(session_id=None)
+            except Exception as exc:
+                log.warning("clear_alert after tap failed: %r", exc)
+
+        bleak.set_event_callback(on_event)
         bleak.set_connect_callback(on_connect)
         writer = bleak
         supervisor = asyncio.create_task(bleak.run_forever(), name="ble-supervisor")
