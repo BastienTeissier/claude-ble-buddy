@@ -1,0 +1,9 @@
+[project]
+name = "claude-buddy-firmware"
+version = "0.1.0"
+description = "ESP32-S3 firmware build tooling for claude-buddy (PlatformIO + esptool)."
+requires-python = ">=3.14"
+dependencies = [
+    "esptool>=5.2.0",
+    "platformio>=6.1",
+]
