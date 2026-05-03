@@ -11,12 +11,13 @@ class TFT_eSPI;
 
 namespace buddy {
 
-// LCD renderer for the snail Buddy. Draws each Sprite with TFT_eSPI
-// primitives — shell (state colour), body, eyestalks, mouth, slime trail.
+// LCD renderer for the snail Buddy. Draws a small hand-drawn ASCII snail
+// (12×5 char cells, 3 frames) using the on-chip GLCD font, recoloured per
+// state so the shell-class chars take `style.shell_color`.
 //
-// Direct rendering, no back-buffer: full redraw only on sprite/message
-// change; tick() drives small partial redraws (eyestalk sway, alert
-// pulse) that touch <2KB of pixels each frame so MV-2 stays smooth.
+// Direct rendering, no back-buffer: full redraw on sprite/message change;
+// tick() advances the animation frame at 4 fps and redraws only the snail
+// box.
 class TftDisplay : public IDisplay {
  public:
   explicit TftDisplay(TFT_eSPI& tft) : tft_(tft) {}
@@ -26,16 +27,14 @@ class TftDisplay : public IDisplay {
 
  private:
   void renderFull();
-  void renderEyestalks(int dy_anim);
-  void renderShellPulse(int dr_anim);
+  void renderFrame(int frame_idx);
 
   TFT_eSPI&   tft_;
   Sprite      sprite_ = Sprite::IDLE;
   std::string msg_;
-  bool        dirty_           = true;
-  uint32_t    last_tick_ms_    = 0;
-  int         last_eyestalk_dy_ = 0;
-  int         last_pulse_dr_    = 0;
+  bool        dirty_         = true;
+  uint32_t    last_tick_ms_  = 0;
+  int         last_frame_    = -1;
 };
 
 }  // namespace buddy
