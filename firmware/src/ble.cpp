@@ -12,6 +12,7 @@ namespace {
 NimBLEServer*         g_server      = nullptr;
 NimBLECharacteristic* g_status_char = nullptr;
 NimBLECharacteristic* g_event_char  = nullptr;
+NimBLECharacteristic* g_gauge_char  = nullptr;
 bool                  g_connected   = false;
 
 buddy::StateMachine*  g_sm      = nullptr;
@@ -73,8 +74,29 @@ class StatusCallbacks : public NimBLECharacteristicCallbacks {
   }
 };
 
+class GaugeCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* characteristic) override {
+    const std::string& value = characteristic->getValue();
+    const auto payload = buddy::parse_gauge(
+        reinterpret_cast<const uint8_t*>(value.data()), value.size());
+    if (!payload.valid) {
+      LOG_BLE("evt=gauge_write_invalid len=%u", static_cast<unsigned>(value.size()));
+      return;
+    }
+    LOG_BLE("evt=gauge five_pct=%u five_secs=%lu wk_pct=%u wk_secs=%lu",
+            static_cast<unsigned>(payload.five_hour.pct),
+            static_cast<unsigned long>(payload.five_hour.reset_secs),
+            static_cast<unsigned>(payload.weekly.pct),
+            static_cast<unsigned long>(payload.weekly.reset_secs));
+    if (g_display != nullptr) {
+      g_display->setGauges(payload);
+    }
+  }
+};
+
 ServerCallbacks  g_server_cbs;
 StatusCallbacks  g_status_cbs;
+GaugeCallbacks   g_gauge_cbs;
 
 }  // namespace
 
@@ -100,6 +122,11 @@ void ble_init() {
   g_event_char = service->createCharacteristic(
       BLE_EVENT_CHAR_UUID,
       NIMBLE_PROPERTY::NOTIFY);
+
+  g_gauge_char = service->createCharacteristic(
+      BLE_GAUGE_CHAR_UUID,
+      NIMBLE_PROPERTY::WRITE_NR | NIMBLE_PROPERTY::WRITE);
+  g_gauge_char->setCallbacks(&g_gauge_cbs);
 
   service->start();
 

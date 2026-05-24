@@ -10,6 +10,7 @@
 // Service UUID:    4b5adf6f-73dd-4c7b-b76c-52cc07a20001
 //   Status char:   ...0002  WRITE_NR  (Bridge -> Buddy)  — state code + message
 //   Event char:    ...0003  NOTIFY    (Buddy  -> Bridge) — tap event
+//   Gauge char:    ...0004  WRITE_NR  (Bridge -> Buddy)  — quota gauges (ADR-0003)
 //
 // Status payload (binary):
 //   byte 0   : state code (uint8). See STATE_* below.
@@ -19,12 +20,20 @@
 //
 // Event payload (binary):
 //   byte 0 : event code (uint8). See EVENT_* below.
+//
+// Gauge payload (binary, 11 bytes, see protocol.h / ADR-0003):
+//   byte 0    : version (0x01)
+//   byte 1    : 5h percentage (0..100, or 0xFF = no data)
+//   bytes 2-5 : 5h reset countdown in seconds (uint32 big-endian)
+//   byte 6    : weekly percentage (0..100, or 0xFF = no data)
+//   bytes 7-10: weekly reset countdown in seconds (uint32 big-endian)
 
 #define BLE_DEVICE_NAME "ClaudeBuddy"
 
 #define BLE_SERVICE_UUID     "4b5adf6f-73dd-4c7b-b76c-52cc07a20001"
 #define BLE_STATUS_CHAR_UUID "4b5adf6f-73dd-4c7b-b76c-52cc07a20002"
 #define BLE_EVENT_CHAR_UUID  "4b5adf6f-73dd-4c7b-b76c-52cc07a20003"
+#define BLE_GAUGE_CHAR_UUID  "4b5adf6f-73dd-4c7b-b76c-52cc07a20004"
 
 // Activity-layer state codes (v1).
 constexpr uint8_t STATE_IDLE         = 0x00;
