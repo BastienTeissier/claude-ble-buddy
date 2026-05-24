@@ -37,12 +37,17 @@ _Avoid_: message, packet (too generic).
 A Claude Code lifecycle event delivered to the Bridge via HTTP POST (`type: "http"` hook). Distinct from the Buddy's **Event payload** — Hook events flow Claude → Bridge, Event payloads flow Buddy → Bridge.
 _Avoid_: callback, webhook, signal.
 
+**Quota gauge**:
+A persistent HUD element on the Buddy that shows a sampled numeric reading (`used_percentage` + `resets_at` countdown) for one of Claude Code's rate-limit windows. Orthogonal to **Activity state** and **Alert state** — gauges are visible *alongside* whatever pose the snail is in, not instead of it. There are two: the **5h gauge** (`rate_limits.five_hour`) and the **weekly gauge** (`rate_limits.seven_day`). Source of truth is the JSON Claude Code pipes into the user's statusline script, not the Hook event stream.
+_Avoid_: usage bar, budget meter, limit indicator, status bar (these all drift toward "Activity state" or "Alert state").
+
 ## Relationships
 
 - A **Session** produces a stream of **Hook events** to the **Bridge**.
 - The **Bridge** translates each **Hook event** into a **State code** and writes a **Status payload** to the **Buddy**.
 - The **Buddy** can emit an **Event payload** back to the **Bridge** (button tap, touch).
 - Each **Session** has at most one current **Activity state** tracked by the **Bridge**; **Alert states** temporarily override it.
+- The **Bridge** also tracks the latest sample of each **Quota gauge** independently of the **Activity state** / **Alert state** layer; gauges render alongside the snail, not in place of it.
 
 ## Flagged ambiguities
 

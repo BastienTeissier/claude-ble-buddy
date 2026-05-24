@@ -73,6 +73,64 @@ post 7 "permission needed"; sleep 4
 - [ ] After ALERT clears, Buddy returns to `WORKING_BASH` with the same msg
 - [ ] Serial log shows the second `EVT state=0x02` written by the Bridge
 
+## MV-6 — Quota gauges (ADR-0003)
+
+Drive the Gauge characteristic via `/quota`. Each row is a thin coloured
+bar in the top strip, with percentage and countdown.
+
+```bash
+quota() {
+  curl -sS -X POST -H 'Content-Type: application/json' \
+    -d "{\"five_pct\":$1,\"five_reset_at\":$(($(date +%s)+$2)),\"week_pct\":$3,\"week_reset_at\":$(($(date +%s)+$4))}" \
+    "http://127.0.0.1:$PORT/quota"
+}
+```
+
+### MV-6a — Threshold colours
+
+```bash
+quota 50 7200   30 86400   # both green
+sleep 3
+quota 75 7200   80 86400   # both yellow
+sleep 3
+quota 95 600    92 3600    # both red
+```
+
+- [ ] Each step changes the bar colour exactly once (green / yellow / red)
+- [ ] Bar fill width tracks the percentage roughly (1 px per percent)
+- [ ] Snail pose and message band are unaffected by gauge writes
+
+### MV-6b — Local countdown
+
+```bash
+quota 70 120   35 7200   # 2-min and 2-hour countdowns
+```
+
+- [ ] After 60 s the 5h row reads roughly `1m`
+- [ ] After 120 s the 5h row reads `now`
+- [ ] No flicker; the row redraws at ~1 Hz, the rest of the screen does not
+
+### MV-6c — Staleness dim
+
+```bash
+quota 70 1800 35 86400
+# wait 10+ minutes without any further /quota writes
+```
+
+- [ ] After ≥10 min both gauge bars and text dim to mid-grey
+- [ ] A fresh `quota 70 1800 35 86400` (different payload) un-dims them
+
+### MV-6d — Partial / missing gauge
+
+```bash
+curl -sS -X POST -H 'Content-Type: application/json' \
+  -d '{"five_pct":42,"five_reset_at":null,"week_pct":null,"week_reset_at":null}' \
+  "http://127.0.0.1:$PORT/quota"
+```
+
+- [ ] 5h row shows `42%` with `now` countdown, bar at 42%
+- [ ] 7d row shows only the `7d` label, no bar, no percentage
+
 ## MV-5 — Button tap notify
 
 Press the on-board button while connected. Observe the Bridge log.
