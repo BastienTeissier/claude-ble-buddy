@@ -14,6 +14,7 @@ changes.
 | ----------------------- | ------------------------------------------------------- |
 | `dispatch.py`           | reads hook JSON on stdin, POSTs to `/event/hook`        |
 | `settings.snippet.json` | merge into `~/.claude/settings.json` to wire all hooks  |
+| `statusline.snippet.sh` | append to `~/.claude/statusline.sh` to feed `/quota`    |
 
 The script uses only the Python stdlib so the hook fires under macOS's
 system `/usr/bin/python3` — no `uv run`, no venv activation. Errors are
@@ -94,3 +95,17 @@ If the Bridge is offline, the script exits 0 without printing anything
 
 Run the Bridge with `--mock-ble` to iterate on hook logic with no board
 attached.
+
+## Quota gauges (statusline)
+
+The two **Quota gauges** (5h, weekly) on the Buddy are fed by the JSON
+Claude Code pipes into your statusline script — not by hook events
+(Hook events don't carry `rate_limits`). Append `statusline.snippet.sh`
+to your `~/.claude/statusline.sh` immediately before its `exit 0`. The
+snippet reads the same `FIVE_PCT` / `FIVE_RESET` / `WEEK_PCT` /
+`WEEK_RESET` shell variables the existing script already extracts, and
+fires a backgrounded `curl` to `/quota` so the statusline never blocks.
+
+Gauges only refresh while a Claude Code Session is open (the statusline
+runs per Session). The firmware dims them after 10 minutes without a
+fresh write — that's the documented "no Claude active" cue.
