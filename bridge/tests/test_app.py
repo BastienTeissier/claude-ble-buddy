@@ -103,3 +103,70 @@ async def test_post_hook_invalid_json_is_400(client: TestClient) -> None:
         headers={"Content-Type": "application/json"},
     )
     assert resp.status == 400
+
+
+async def test_post_quota_writes_11_byte_payload(client: TestClient) -> None:
+    resp = await client.post(
+        "/quota",
+        json={
+            "five_pct": 70,
+            "five_reset_at": 9_999_999_999,
+            "week_pct": 35,
+            "week_reset_at": 9_999_999_999,
+        },
+    )
+    assert resp.status == 200
+    body = await resp.json()
+    assert body["ok"] is True
+    assert body["written"] is True
+
+    writer: MockStatusWriter = client.app["_writer_for_tests"]
+    assert len(writer.gauge_writes) == 1
+    assert len(writer.gauge_writes[0]) == 11
+    assert writer.gauge_writes[0][0] == 0x01  # version
+
+
+async def test_post_quota_missing_fields_use_no_data_sentinel(client: TestClient) -> None:
+    resp = await client.post("/quota", json={})
+    assert resp.status == 200
+
+    writer: MockStatusWriter = client.app["_writer_for_tests"]
+    payload = writer.gauge_writes[0]
+    # bytes 1 and 6 are the two percentage fields; both should be 0xFF.
+    assert payload[1] == 0xFF
+    assert payload[6] == 0xFF
+
+
+async def test_post_quota_dedupes_identical_calls(client: TestClient) -> None:
+    body = {"five_pct": 70, "five_reset_at": None, "week_pct": 35, "week_reset_at": None}
+    r1 = await client.post("/quota", json=body)
+    r2 = await client.post("/quota", json=body)
+    assert (await r1.json())["written"] is True
+    assert (await r2.json())["written"] is False
+
+    writer: MockStatusWriter = client.app["_writer_for_tests"]
+    assert len(writer.gauge_writes) == 1
+
+
+async def test_post_quota_400_on_non_int_field(client: TestClient) -> None:
+    resp = await client.post("/quota", json={"five_pct": "seventy"})
+    assert resp.status == 400
+
+
+async def test_post_quota_400_on_bool_field(client: TestClient) -> None:
+    # bool is an int subclass — reject explicitly so {"five_pct": true}
+    # doesn't sneak through as 1.
+    resp = await client.post("/quota", json={"five_pct": True})
+    assert resp.status == 400
+
+
+async def test_post_quota_ok_when_disconnected(client: TestClient) -> None:
+    # /quota is fire-and-forget for the statusline. Stay 200 even if BLE
+    # is down — just report connected:false in the body.
+    writer: MockStatusWriter = client.app["_writer_for_tests"]
+    writer.connected = False
+    resp = await client.post("/quota", json={"five_pct": 70})
+    assert resp.status == 200
+    body = await resp.json()
+    assert body["connected"] is False
+    assert body["written"] is False

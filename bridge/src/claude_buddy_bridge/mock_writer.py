@@ -15,6 +15,7 @@ class MockStatusWriter:
 
     def __init__(self) -> None:
         self.writes: list[bytes] = []
+        self.gauge_writes: list[bytes] = []
         self.closed: bool = False
         self.connected: bool = True
 
@@ -26,6 +27,11 @@ class MockStatusWriter:
         if not self.is_connected:
             raise NotConnected("MockStatusWriter: link is down")
         self.writes.append(payload)
+
+    async def write_gauge(self, payload: bytes) -> None:
+        if not self.is_connected:
+            raise NotConnected("MockStatusWriter: link is down")
+        self.gauge_writes.append(payload)
 
     async def aclose(self) -> None:
         self.closed = True

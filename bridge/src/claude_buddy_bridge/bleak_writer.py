@@ -19,6 +19,7 @@ from bleak import BleakClient, BleakScanner
 SERVICE_UUID = "4b5adf6f-73dd-4c7b-b76c-52cc07a20001"
 STATUS_CHAR_UUID = "4b5adf6f-73dd-4c7b-b76c-52cc07a20002"
 EVENT_CHAR_UUID = "4b5adf6f-73dd-4c7b-b76c-52cc07a20003"
+GAUGE_CHAR_UUID = "4b5adf6f-73dd-4c7b-b76c-52cc07a20004"
 
 log = logging.getLogger(__name__)
 
@@ -76,6 +77,11 @@ class BleakStatusWriter:
         if not self.is_connected or self._client is None:
             raise NotConnected("BLE link is down")
         await self._client.write_gatt_char(STATUS_CHAR_UUID, payload, response=False)
+
+    async def write_gauge(self, payload: bytes) -> None:
+        if not self.is_connected or self._client is None:
+            raise NotConnected("BLE link is down")
+        await self._client.write_gatt_char(GAUGE_CHAR_UUID, payload, response=False)
 
     async def await_connected(self, timeout: float = 12.0) -> None:
         """Block until the BLE session is fully ready (services + notify) or

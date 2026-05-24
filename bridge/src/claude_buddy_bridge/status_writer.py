@@ -10,13 +10,16 @@ from typing import Protocol
 
 
 class StatusWriter(Protocol):
-    """Sink for Status payloads written to the Buddy.
+    """Sink for payloads written to the Buddy. Two characteristics:
 
-    A payload is `[state_code, ...UTF-8 message]` matching the GATT layout
-    documented in firmware/src/ble.h.
+    - `write(payload)`        → Status (`...0002`): `[state_code, ...UTF-8 msg]`
+    - `write_gauge(payload)`  → Gauge  (`...0004`): 11-byte quota payload
+                                                    (see gauge.py, ADR-0003)
     """
 
     async def write(self, payload: bytes) -> None: ...
+
+    async def write_gauge(self, payload: bytes) -> None: ...
 
     async def aclose(self) -> None: ...
 
